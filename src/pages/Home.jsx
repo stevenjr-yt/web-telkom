@@ -8,7 +8,7 @@ export default function Home() {
       <header className="hero container">
         <div className="hero-content glass pulse-glow">
           <div className="collaboration-badge">
-            <span className="badge badge-basic">Darmajaya Cyber Security Club</span>
+            <span className="badge badge-basic">DCSC</span>
             <span className="badge-connect">×</span>
             <span className="badge badge-advanced" style={{ background: 'rgba(255,56,56,0.1)', color: '#ff3838', borderColor: 'rgba(255,56,56,0.2)' }}>SMK Telkom Lampung</span>
           </div>

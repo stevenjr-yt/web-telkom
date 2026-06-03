@@ -23,9 +23,9 @@ export default function Navbar() {
         <Link to="/" className="nav-logo">
           <Shield className="logo-icon text-gradient-cyan" />
           <span className="logo-text">
-            <span className="text-gradient-cyan">Darmajaya</span>
+            <span className="text-gradient-cyan">DCSC</span>
             <span className="logo-divider">×</span>
-            <span className="text-gradient-red">SMK Telkom</span>
+            <span className="text-gradient-red">SMK Telkom Lampung</span>
           </span>
         </Link>
 

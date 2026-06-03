@@ -7,7 +7,7 @@ export default function Footer() {
         <div className="footer-brand">
           <div className="brand-logo">
             <Shield className="logo-icon text-gradient-cyan" />
-            <span className="logo-text">Darmajaya Cyber Security × SMK Telkom</span>
+            <span className="logo-text">DCSC × SMK Telkom Lampung</span>
           </div>
           <p className="brand-desc">
             Portal Kolaborasi Pembelajaran & Persiapan LKS (Lomba Kompetensi Siswa) Provinsi Lampung.
@@ -19,7 +19,7 @@ export default function Footer() {
         
         <div className="footer-bottom">
           <p className="copyright">
-            &copy; {new Date().getFullYear()} Darmajaya Cyber Security Club & SMK Telkom Lampung. All rights reserved.
+            &copy; {new Date().getFullYear()} DCSC & SMK Telkom Lampung. All rights reserved.
           </p>
           <div className="footer-links">
             <span>Dibuat dengan ❤️ untuk LKS Lampung</span>
