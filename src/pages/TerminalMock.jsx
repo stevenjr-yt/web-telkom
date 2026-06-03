@@ -62,6 +62,16 @@ export default function TerminalMock() {
   const [input, setInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   
+  // Package, Service and Firewall states for rich CLI Simulation
+  const [installedPackages, setInstalledPackages] = useState(['ufw', 'ssh']); // Default pre-installed
+  const [activeServices, setActiveServices] = useState({
+    apache2: false,
+    nginx: false,
+    bind9: false,
+    ssh: true
+  });
+  const [firewallEnabled, setFirewallEnabled] = useState(false);
+
   // Nano Editor States
   const [nanoFile, setNanoFile] = useState(null);
   const [nanoContent, setNanoContent] = useState('');
@@ -152,7 +162,6 @@ export default function TerminalMock() {
       return;
     }
 
-    // Link in parent directory if it's a new file
     if (!updatedFs[targetAbs]) {
       updatedFs[parentAbs] = {
         ...updatedFs[parentAbs],
@@ -160,7 +169,6 @@ export default function TerminalMock() {
       };
     }
 
-    // Save/update file payload
     updatedFs[targetAbs] = {
       type: 'file',
       content: contentToSave
@@ -179,7 +187,6 @@ export default function TerminalMock() {
 
   // Handle keyboard events inside Nano Editor
   const handleNanoKeyDown = (e) => {
-    // Ctrl + X (Exit)
     if (e.ctrlKey && e.key.toLowerCase() === 'x') {
       e.preventDefault();
       if (nanoContent !== originalContent) {
@@ -188,7 +195,6 @@ export default function TerminalMock() {
         exitNano();
       }
     }
-    // Ctrl + O (Write Out / Save)
     if (e.ctrlKey && e.key.toLowerCase() === 'o') {
       e.preventDefault();
       setNanoState('prompt-filename');
@@ -240,8 +246,23 @@ export default function TerminalMock() {
 
     const newHistory = [...history, { text: `┌──(kali㉿kali)-[${currentPath}]\n└─$ ${trimmedInput}`, type: 'input' }];
     const tokens = trimmedInput.split(/\s+/);
-    const cmd = tokens[0].toLowerCase();
-    const args = tokens.slice(1);
+    
+    // Command Pre-processor (supports sudo)
+    let commandTokens = tokens;
+    let isSudo = false;
+    
+    if (tokens[0].toLowerCase() === 'sudo') {
+      isSudo = true;
+      if (tokens.length === 1) {
+        setHistory([...newHistory, { text: 'usage: sudo [-e] [-u user] command', type: 'output' }]);
+        setInput('');
+        return;
+      }
+      commandTokens = tokens.slice(1);
+    }
+
+    const cmd = commandTokens[0].toLowerCase();
+    const args = commandTokens.slice(1);
 
     let output = '';
     let outputType = 'output';
@@ -263,9 +284,21 @@ export default function TerminalMock() {
   nano [file]    Mengedit/membuat file baru
   mkdir [name]   Membuat folder baru
   touch [name]   Membuat file kosong baru
+  rm [-rf] [name]Menghapus file atau folder
+  cp [src] [dest]Menyalin file
+  mv [src] [dest]Memindahkan atau merename file
+  chmod [perm][f]Mengubah permission file
   whoami         Menampilkan user aktif saat ini
   neofetch       Menampilkan detail sistem operasi mock
-  echo [text]    Menampilkan baris teks`;
+  echo [text]    Menampilkan baris teks
+  ip a           Menampilkan alamat IP antarmuka jaringan
+  ping [host]    Ping host target
+  apt install[p] Menginstal paket (apache2, nginx, bind9, ssh, nmap)
+  systemctl[a][s]Mengontrol service server daemon
+  curl [url]     Mengambil konten web server lokal
+  ufw [opts]     Mengatur ufw firewall rules
+  uname -a       Menampilkan informasi kernel Linux
+  history        Menampilkan riwayat perintah yang diketik`;
         break;
 
       case 'pwd':
@@ -273,7 +306,7 @@ export default function TerminalMock() {
         break;
 
       case 'whoami':
-        output = 'kali';
+        output = isSudo ? 'root' : 'kali';
         break;
 
       case 'neofetch':
@@ -366,7 +399,6 @@ export default function TerminalMock() {
         if (node && node.type === 'dir') {
           output = `nano: '${targetRelative}' is a directory`;
         } else {
-          // Open Nano editor mode
           setNanoFile(targetRelative);
           setNanoInput(targetRelative);
           const initialContent = node ? node.content : '';
@@ -374,7 +406,6 @@ export default function TerminalMock() {
           setOriginalContent(initialContent);
           setNanoState('editor');
           setInput('');
-          // Add input line in history and open overlay
           setHistory(newHistory);
           return;
         }
@@ -439,6 +470,340 @@ export default function TerminalMock() {
           };
           setFs(updatedFs);
           output = '';
+        }
+        break;
+      }
+
+      case 'rm': {
+        if (args.length === 0) {
+          output = 'rm: missing operand';
+          break;
+        }
+        let isRecursive = false;
+        let targetIndex = 0;
+        if (args[0] === '-rf' || args[0] === '-r' || args[0] === '-f') {
+          isRecursive = true;
+          targetIndex = 1;
+        }
+        const targetRelative = args[targetIndex];
+        if (!targetRelative) {
+          output = 'rm: missing operand';
+          break;
+        }
+        const targetAbs = getAbsolutePath(targetRelative);
+        const node = fs[targetAbs];
+        if (!node) {
+          output = `rm: cannot remove '${targetRelative}': No such file or directory`;
+          break;
+        }
+        if (node.type === 'dir' && !isRecursive) {
+          output = `rm: cannot remove '${targetRelative}': Is a directory`;
+          break;
+        }
+
+        const updatedFs = { ...fs };
+        const parts = targetAbs.split('/');
+        const fileBasename = parts.pop();
+        const parentAbs = parts.join('/') || '/';
+
+        delete updatedFs[targetAbs];
+
+        if (node.type === 'dir') {
+          Object.keys(updatedFs).forEach(path => {
+            if (path.startsWith(targetAbs + '/')) {
+              delete updatedFs[path];
+            }
+          });
+        }
+
+        if (updatedFs[parentAbs]) {
+          updatedFs[parentAbs] = {
+            ...updatedFs[parentAbs],
+            children: updatedFs[parentAbs].children.filter(c => c !== fileBasename)
+          };
+        }
+
+        setFs(updatedFs);
+        output = '';
+        break;
+      }
+
+      case 'cp': {
+        if (args.length < 2) {
+          output = 'cp: missing destination file operand';
+          break;
+        }
+        const srcRelative = args[0];
+        const destRelative = args[1];
+        const srcAbs = getAbsolutePath(srcRelative);
+        const destAbs = getAbsolutePath(destRelative);
+        const srcNode = fs[srcAbs];
+        if (!srcNode) {
+          output = `cp: cannot stat '${srcRelative}': No such file or directory`;
+          break;
+        }
+        if (srcNode.type === 'dir') {
+          output = `cp: -r not specified; omitting directory '${srcRelative}'`;
+          break;
+        }
+        const updatedFs = { ...fs };
+        const destParts = destAbs.split('/');
+        const destBasename = destParts.pop();
+        const destParentAbs = destParts.join('/') || '/';
+
+        if (!updatedFs[destParentAbs]) {
+          output = `cp: cannot create regular file '${destRelative}': No such file or directory`;
+          break;
+        }
+
+        updatedFs[destAbs] = {
+          type: 'file',
+          content: srcNode.content
+        };
+        updatedFs[destParentAbs] = {
+          ...updatedFs[destParentAbs],
+          children: [...new Set([...updatedFs[destParentAbs].children, destBasename])]
+        };
+
+        setFs(updatedFs);
+        output = '';
+        break;
+      }
+
+      case 'mv': {
+        if (args.length < 2) {
+          output = 'mv: missing destination file operand';
+          break;
+        }
+        const srcRelative = args[0];
+        const destRelative = args[1];
+        const srcAbs = getAbsolutePath(srcRelative);
+        const destAbs = getAbsolutePath(destRelative);
+        const srcNode = fs[srcAbs];
+        if (!srcNode) {
+          output = `mv: cannot stat '${srcRelative}': No such file or directory`;
+          break;
+        }
+        const updatedFs = { ...fs };
+        
+        const srcParts = srcAbs.split('/');
+        const srcBasename = srcParts.pop();
+        const srcParentAbs = srcParts.join('/') || '/';
+        if (updatedFs[srcParentAbs]) {
+          updatedFs[srcParentAbs] = {
+            ...updatedFs[srcParentAbs],
+            children: updatedFs[srcParentAbs].children.filter(c => c !== srcBasename)
+          };
+        }
+
+        const destParts = destAbs.split('/');
+        const destBasename = destParts.pop();
+        const destParentAbs = destParts.join('/') || '/';
+
+        updatedFs[destAbs] = srcNode;
+        
+        if (updatedFs[destParentAbs]) {
+          updatedFs[destParentAbs] = {
+            ...updatedFs[destParentAbs],
+            children: [...new Set([...updatedFs[destParentAbs].children, destBasename])]
+          };
+        }
+
+        delete updatedFs[srcAbs];
+        setFs(updatedFs);
+        output = '';
+        break;
+      }
+
+      case 'chmod': {
+        if (args.length < 2) {
+          output = 'chmod: missing operand';
+          break;
+        }
+        output = ''; // Operates silently
+        break;
+      }
+
+      case 'ip': {
+        const sub = args[0]?.toLowerCase();
+        if (sub === 'a' || sub === 'addr' || sub === 'address') {
+          output = `1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+    inet 127.0.0.1/8 scope host lo
+       valid_lft forever preferred_lft forever
+2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq state UP group default qlen 1000
+    link/ether 00:15:5d:01:23:45 brd ff:ff:ff:ff:ff:ff
+    inet 172.20.10.15/24 brd 172.20.10.255 scope global eth0
+       valid_lft forever preferred_lft forever`;
+        } else {
+          output = 'ip: options are a, addr, address';
+        }
+        break;
+      }
+
+      case 'ping': {
+        const host = args[0];
+        if (!host) {
+          output = 'ping: missing host operand';
+          break;
+        }
+        output = `PING ${host} (127.0.0.1) 56(84) bytes of data.
+64 bytes from localhost (127.0.0.1): icmp_seq=1 ttl=64 time=0.045 ms
+64 bytes from localhost (127.0.0.1): icmp_seq=2 ttl=64 time=0.038 ms
+64 bytes from localhost (127.0.0.1): icmp_seq=3 ttl=64 time=0.041 ms
+
+--- ${host} ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2043ms
+rtt min/avg/max/mdev = 0.038/0.041/0.045/0.003 ms`;
+        break;
+      }
+
+      case 'uname': {
+        if (args[0] === '-a') {
+          output = 'Linux kali 5.15.153.1-microsoft-standard-WSL2 #1 SMP Wed Jun 3 23:41:41 WITA 2026 x86_64 GNU/Linux';
+        } else {
+          output = 'Linux';
+        }
+        break;
+      }
+
+      case 'history': {
+        output = history
+          .filter(h => h.type === 'input')
+          .map((h, i) => `  ${i + 1}  ${h.text.split('\n').pop().replace('└─$ ', '')}`)
+          .join('\n');
+        break;
+      }
+
+      case 'apt':
+      case 'apt-get': {
+        const action = args[0]?.toLowerCase();
+        const pkg = args[1]?.toLowerCase();
+        if (action === 'update') {
+          output = `Get:1 http://http.kali.org/kali kali-rolling InRelease [41.5 kB]
+Get:2 http://http.kali.org/kali kali-rolling/main amd64 Packages [19.2 MB]
+Fetched 19.2 MB in 3s (5,420 kB/s)
+Reading package lists... Done
+Building dependency tree... Done
+Reading state information... Done`;
+        } else if (action === 'install') {
+          if (!pkg) {
+            output = 'apt: install requires a package name';
+          } else {
+            const allowedPackages = ['nmap', 'apache2', 'nginx', 'bind9', 'ssh', 'ufw'];
+            if (!allowedPackages.includes(pkg)) {
+              output = `E: Unable to locate package ${pkg}`;
+            } else if (installedPackages.includes(pkg)) {
+              output = `${pkg} is already the newest version (1.0.0).`;
+            } else {
+              setInstalledPackages([...installedPackages, pkg]);
+              output = `Reading package lists... Done
+Building dependency tree... Done
+The following NEW packages will be installed:
+  ${pkg}
+0 upgraded, 1 newly installed, 0 to remove.
+Need to get 1,200 kB of archives.
+After this operation, 4,500 kB of additional disk space will be used.
+Get:1 http://http.kali.org/kali rolling/main amd64 ${pkg} [1,200 kB]
+Fetched 1,200 kB in 1s (1,200 kB/s)
+Selecting previously unselected package ${pkg}.
+Preparing to unpack .../${pkg}_1.0.0_amd64.deb ...
+Unpacking ${pkg} ...
+Setting up ${pkg} (1.0.0) ...
+Processing triggers for man-db ...`;
+            }
+          }
+        } else if (action === 'list') {
+          if (args[1] === '--installed') {
+            output = installedPackages.map(p => `${p}/rolling,now 1.0.0 amd64 [installed]`).join('\n') || 'No packages installed via apt.';
+          } else {
+            output = 'apt list: list options not fully supported in simulator';
+          }
+        } else {
+          output = 'apt: options are update, install [pkg], list --installed';
+        }
+        break;
+      }
+
+      case 'systemctl': {
+        const action = args[0]?.toLowerCase();
+        const service = args[1]?.toLowerCase();
+        if (!action || !service) {
+          output = 'systemctl: missing action or service name';
+          break;
+        }
+        const validServices = ['apache2', 'nginx', 'bind9', 'ssh'];
+        if (!validServices.includes(service)) {
+          output = `Failed to stop ${service}.service: Unit ${service}.service not loaded.`;
+          break;
+        }
+        if (!installedPackages.includes(service)) {
+          output = `Failed to start ${service}.service: Unit ${service}.service not found (install it first via apt!).`;
+          break;
+        }
+        if (action === 'start') {
+          setActiveServices({ ...activeServices, [service]: true });
+          output = '';
+        } else if (action === 'stop') {
+          setActiveServices({ ...activeServices, [service]: false });
+          output = '';
+        } else if (action === 'restart') {
+          setActiveServices({ ...activeServices, [service]: true });
+          output = '';
+        } else if (action === 'status') {
+          const active = activeServices[service];
+          output = `● ${service}.service - Mock ${service} server daemon
+     Loaded: loaded (/lib/systemd/system/${service}.service; enabled; vendor preset: enabled)
+     Active: ${active ? 'active (running)' : 'inactive (dead)'} since Wed 2026-06-03 23:41:00 WITA; 5min ago
+   Main PID: ${active ? '2405' : ''} (code=exited, status=0/SUCCESS)
+     CGroup: /system.slice/${service}.service`;
+        } else {
+          output = 'systemctl: action not supported (try status, start, stop, restart)';
+        }
+        break;
+      }
+
+      case 'curl': {
+        const url = args[0]?.toLowerCase();
+        if (!url) {
+          output = 'curl: try \'curl --help\' for more information';
+          break;
+        }
+        if (url === 'localhost' || url === '127.0.0.1' || url === 'http://localhost') {
+          if (activeServices.apache2 && installedPackages.includes('apache2')) {
+            const webNode = fs['/var/www/html/index.html'];
+            output = webNode ? webNode.content : '404 - Not Found';
+          } else if (activeServices.nginx && installedPackages.includes('nginx')) {
+            output = 'Welcome to nginx on Kali WSL!';
+          } else {
+            output = 'curl: (7) Failed to connect to localhost port 80: Connection refused';
+          }
+        } else {
+          output = `curl: (6) Could not resolve host: ${url}`;
+        }
+        break;
+      }
+
+      case 'ufw': {
+        const action = args[0]?.toLowerCase();
+        if (action === 'enable') {
+          setFirewallEnabled(true);
+          output = 'Firewall is active and enabled on system startup';
+        } else if (action === 'disable') {
+          setFirewallEnabled(false);
+          output = 'Firewall stopped and disabled on system startup';
+        } else if (action === 'status') {
+          output = `Status: ${firewallEnabled ? 'active' : 'inactive'}
+      
+To                         Action      From
+--                         ------      ----
+22/tcp                     ALLOW       Anywhere
+80/tcp                     ALLOW       Anywhere`;
+        } else if (action === 'allow') {
+          const port = args[1];
+          output = `Rule added\nRule added (v6)`;
+        } else {
+          output = 'ufw: try \'ufw status\', \'ufw enable\', \'ufw disable\', \'ufw allow [port]\'';
         }
         break;
       }
@@ -620,7 +985,7 @@ export default function TerminalMock() {
           </div>
           <div className="tip-item">
             <Sparkles size={16} className="text-gradient-cyan" />
-            <span>Ketik `cat lks_info.txt` untuk membaca panduan LKS IT Network & Cyber Security.</span>
+            <span>Coba ketik `sudo apt update && sudo apt install nmap` lalu jalankan `nmap localhost`.</span>
           </div>
         </div>
       </div>
