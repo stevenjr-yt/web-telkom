@@ -61,6 +61,14 @@ export default function TerminalMock() {
   const [currentPath, setCurrentPath] = useState('/home/kali');
   const [input, setInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
+  
+  // Nano Editor States
+  const [nanoFile, setNanoFile] = useState(null);
+  const [nanoContent, setNanoContent] = useState('');
+  const [originalContent, setOriginalContent] = useState('');
+  const [nanoState, setNanoState] = useState('editor'); // 'editor', 'prompt-save', 'prompt-filename'
+  const [nanoInput, setNanoInput] = useState('');
+
   const [history, setHistory] = useState([
     { text: 'Selamat datang di Simulator Terminal Kali Linux (DCSC x SMK Telkom)!', type: 'welcome' },
     { text: 'Ketik "help" untuk melihat daftar perintah yang tersedia.', type: 'welcome' },
@@ -69,8 +77,10 @@ export default function TerminalMock() {
   
   const terminalBodyRef = useRef(null);
   const inputRef = useRef(null);
+  const nanoTextareaRef = useRef(null);
+  const nanoInputRef = useRef(null);
 
-  // Scroll to bottom of terminal body container ONLY (no page scrolling)
+  // Scroll to bottom of terminal body container ONLY
   useEffect(() => {
     if (terminalBodyRef.current) {
       terminalBodyRef.current.scrollTop = terminalBodyRef.current.scrollHeight;
@@ -78,12 +88,20 @@ export default function TerminalMock() {
   }, [history]);
 
   const focusInput = () => {
-    inputRef.current?.focus();
+    if (nanoFile) {
+      if (nanoState === 'editor') {
+        nanoTextareaRef.current?.focus();
+      } else if (nanoState === 'prompt-filename') {
+        nanoInputRef.current?.focus();
+      }
+    } else {
+      inputRef.current?.focus();
+    }
   };
 
   useEffect(() => {
     focusInput();
-  }, [isFullscreen]);
+  }, [isFullscreen, nanoFile, nanoState]);
 
   const getAbsolutePath = (path) => {
     if (path.startsWith('/')) {
@@ -102,6 +120,117 @@ export default function TerminalMock() {
     }
     return '/' + resolved.join('/');
   };
+
+  // Exit Nano Editor Mode
+  const exitNano = () => {
+    setNanoFile(null);
+    setNanoContent('');
+    setOriginalContent('');
+    setNanoState('editor');
+    setNanoInput('');
+    setHistory(prev => [
+      ...prev,
+      { text: '┌──(kali㉿kali)-[' + currentPath + ']', type: 'input' },
+      { text: 'Exited GNU nano editor.', type: 'output' },
+      { text: '', type: 'spacer' }
+    ]);
+    setTimeout(focusInput, 50);
+  };
+
+  // Save/Write file to Virtual Filesystem state
+  const saveFile = (fileName, contentToSave) => {
+    const targetAbs = getAbsolutePath(fileName);
+    const updatedFs = { ...fs };
+    
+    const parts = targetAbs.split('/');
+    const fileBasename = parts.pop();
+    const parentAbs = parts.join('/') || '/';
+    
+    if (!updatedFs[parentAbs] || updatedFs[parentAbs].type !== 'dir') {
+      setHistory(prev => [...prev, { text: `nano: cannot save to '${fileName}': Parent directory does not exist`, type: 'output' }]);
+      exitNano();
+      return;
+    }
+
+    // Link in parent directory if it's a new file
+    if (!updatedFs[targetAbs]) {
+      updatedFs[parentAbs] = {
+        ...updatedFs[parentAbs],
+        children: [...new Set([...updatedFs[parentAbs].children, fileBasename])]
+      };
+    }
+
+    // Save/update file payload
+    updatedFs[targetAbs] = {
+      type: 'file',
+      content: contentToSave
+    };
+
+    setFs(updatedFs);
+    setOriginalContent(contentToSave);
+    
+    setHistory(prev => [
+      ...prev,
+      { text: `[ Wrote ${contentToSave.split('\n').length} lines to ${fileName} ]`, type: 'output' }
+    ]);
+
+    exitNano();
+  };
+
+  // Handle keyboard events inside Nano Editor
+  const handleNanoKeyDown = (e) => {
+    // Ctrl + X (Exit)
+    if (e.ctrlKey && e.key.toLowerCase() === 'x') {
+      e.preventDefault();
+      if (nanoContent !== originalContent) {
+        setNanoState('prompt-save');
+      } else {
+        exitNano();
+      }
+    }
+    // Ctrl + O (Write Out / Save)
+    if (e.ctrlKey && e.key.toLowerCase() === 'o') {
+      e.preventDefault();
+      setNanoState('prompt-filename');
+    }
+  };
+
+  // Handle filename prompt submission
+  const handleNanoInputKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (nanoInput.trim()) {
+        saveFile(nanoInput.trim(), nanoContent);
+      }
+    } else if (e.key === 'Escape' || (e.ctrlKey && e.key.toLowerCase() === 'c')) {
+      e.preventDefault();
+      setNanoState('editor');
+    }
+  };
+
+  // Handle Global keypresses during prompts
+  useEffect(() => {
+    const handleGlobalKeys = (e) => {
+      if (!nanoFile) return;
+      
+      if (nanoState === 'prompt-save') {
+        const key = e.key.toLowerCase();
+        if (key === 'y') {
+          e.preventDefault();
+          setNanoState('prompt-filename');
+        } else if (key === 'n') {
+          e.preventDefault();
+          exitNano();
+        } else if (e.ctrlKey && key === 'c') {
+          e.preventDefault();
+          setNanoState('editor');
+        }
+      }
+    };
+    
+    window.addEventListener('keydown', handleGlobalKeys);
+    return () => window.removeEventListener('keydown', handleGlobalKeys);
+  }, [nanoFile, nanoState, nanoContent, originalContent, nanoInput]);
 
   const handleCommand = (e) => {
     if (e.key !== 'Enter') return;
@@ -130,9 +259,10 @@ export default function TerminalMock() {
   pwd            Print Working Directory (melihat folder aktif)
   ls [path]      List files/directories (melihat isi folder)
   cd [path]      Change Directory (berpindah folder)
-  cat [file]     Concatenate and display file content (melihat isi file)
-  mkdir [name]   Make Directory (membuat folder baru)
-  touch [name]   Create File (membuat file baru)
+  cat [file]     Melihat isi file
+  nano [file]    Mengedit/membuat file baru
+  mkdir [name]   Membuat folder baru
+  touch [name]   Membuat file kosong baru
   whoami         Menampilkan user aktif saat ini
   neofetch       Menampilkan detail sistem operasi mock
   echo [text]    Menampilkan baris teks`;
@@ -220,6 +350,33 @@ export default function TerminalMock() {
           output = `cat: ${targetRelative}: Is a directory`;
         } else {
           output = node.content;
+        }
+        break;
+      }
+
+      case 'nano': {
+        if (args.length === 0) {
+          output = 'nano: file operand required';
+          break;
+        }
+        const targetRelative = args[0];
+        const targetAbs = getAbsolutePath(targetRelative);
+        const node = fs[targetAbs];
+
+        if (node && node.type === 'dir') {
+          output = `nano: '${targetRelative}' is a directory`;
+        } else {
+          // Open Nano editor mode
+          setNanoFile(targetRelative);
+          setNanoInput(targetRelative);
+          const initialContent = node ? node.content : '';
+          setNanoContent(initialContent);
+          setOriginalContent(initialContent);
+          setNanoState('editor');
+          setInput('');
+          // Add input line in history and open overlay
+          setHistory(newHistory);
+          return;
         }
         break;
       }
@@ -330,48 +487,123 @@ export default function TerminalMock() {
         </div>
 
         <div className="terminal-body-scroll" ref={terminalBodyRef}>
-          {history.map((line, idx) => {
-            if (line.type === 'spacer') {
-              return <div key={idx} className="terminal-spacer" />;
-            }
-            if (line.type === 'welcome') {
-              return <div key={idx} className="terminal-welcome-text">{line.text}</div>;
-            }
-            if (line.type === 'neofetch') {
-              return <pre key={idx} className="neofetch-output">{line.text}</pre>;
-            }
-            if (line.type === 'ls') {
-              return <div key={idx} className="ls-output">{line.text}</div>;
-            }
-            return (
-              <pre
-                key={idx}
-                className={`terminal-line ${line.type === 'input' ? 'input-line' : 'output-line'}`}
-              >
-                {line.text}
-              </pre>
-            );
-          })}
-          
-          <div className="terminal-input-prompt">
-            <div className="prompt-block">
-              <span className="prompt-top">┌──(kali㉿kali)-[{currentPath}]</span>
-              <span className="prompt-bottom">└─$</span>
+          {nanoFile ? (
+            /* GNU Nano Text Editor Interface Overlay */
+            <div className="nano-editor-wrapper">
+              <div className="nano-header">
+                <span>UW-Nano 7.2</span>
+                <span className="nano-header-filename">File: {nanoInput}</span>
+                <span className="nano-header-status">{nanoContent !== originalContent ? 'Modified' : ''}</span>
+              </div>
+              
+              <div className="nano-body-content">
+                {nanoState === 'editor' ? (
+                  <textarea
+                    ref={nanoTextareaRef}
+                    className="nano-textarea"
+                    value={nanoContent}
+                    onChange={(e) => setNanoContent(e.target.value)}
+                    onKeyDown={handleNanoKeyDown}
+                    spellCheck="false"
+                    autoFocus
+                  />
+                ) : (
+                  <div className="nano-textarea-disabled">
+                    <pre>{nanoContent}</pre>
+                  </div>
+                )}
+              </div>
+
+              {/* Interactive Prompts Bar */}
+              <div className="nano-prompts-bar">
+                {nanoState === 'prompt-save' && (
+                  <div className="nano-prompt-line">
+                    <span>Save modified buffer? (Answering "No" will DISCARD changes.) </span>
+                    <span className="nano-prompt-options"><strong>[Y]</strong> Yes, <strong>[N]</strong> No, <strong>[Ctrl+C]</strong> Cancel</span>
+                  </div>
+                )}
+                {nanoState === 'prompt-filename' && (
+                  <div className="nano-prompt-line">
+                    <span>File Name to Write: </span>
+                    <input
+                      ref={nanoInputRef}
+                      type="text"
+                      className="nano-prompt-input"
+                      value={nanoInput}
+                      onChange={(e) => setNanoInput(e.target.value)}
+                      onKeyDown={handleNanoInputKeyDown}
+                      autoFocus
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="nano-footer">
+                <div className="nano-footer-row">
+                  <div className="nano-key">^G<span> Get Help</span></div>
+                  <div className="nano-key">^O<span> Write Out</span></div>
+                  <div className="nano-key">^W<span> Where Is</span></div>
+                  <div className="nano-key">^K<span> Cut</span></div>
+                  <div className="nano-key">^T<span> Execute</span></div>
+                  <div className="nano-key">^C<span> Cur Pos</span></div>
+                </div>
+                <div className="nano-footer-row">
+                  <div className="nano-key">^X<span> Exit</span></div>
+                  <div className="nano-key">^R<span> Read File</span></div>
+                  <div className="nano-key">^\\<span> Replace</span></div>
+                  <div className="nano-key">^U<span> Paste</span></div>
+                  <div className="nano-key">^J<span> Justify</span></div>
+                  <div className="nano-key">^_<span> Go To Line</span></div>
+                </div>
+              </div>
             </div>
-            <input
-              ref={inputRef}
-              type="text"
-              className="terminal-real-input"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleCommand}
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck="false"
-            />
-            <span className="input-cursor-mock"></span>
-          </div>
+          ) : (
+            /* Standard CLI History */
+            <>
+              {history.map((line, idx) => {
+                if (line.type === 'spacer') {
+                  return <div key={idx} className="terminal-spacer" />;
+                }
+                if (line.type === 'welcome') {
+                  return <div key={idx} className="terminal-welcome-text">{line.text}</div>;
+                }
+                if (line.type === 'neofetch') {
+                  return <pre key={idx} className="neofetch-output">{line.text}</pre>;
+                }
+                if (line.type === 'ls') {
+                  return <div key={idx} className="ls-output">{line.text}</div>;
+                }
+                return (
+                  <pre
+                    key={idx}
+                    className={`terminal-line ${line.type === 'input' ? 'input-line' : 'output-line'}`}
+                  >
+                    {line.text}
+                  </pre>
+                );
+              })}
+              
+              <div className="terminal-input-prompt">
+                <div className="prompt-block">
+                  <span className="prompt-top">┌──(kali㉿kali)-[{currentPath}]</span>
+                  <span className="prompt-bottom">└─$</span>
+                </div>
+                <input
+                  ref={inputRef}
+                  type="text"
+                  className="terminal-real-input"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={handleCommand}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck="false"
+                />
+                <span className="input-cursor-mock"></span>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -384,11 +616,11 @@ export default function TerminalMock() {
           </div>
           <div className="tip-item">
             <Sparkles size={16} className="text-gradient-cyan" />
-            <span>Ketik `cat lks_info.txt` untuk membaca panduan LKS IT Network & Cyber Security.</span>
+            <span>Gunakan `nano file.txt` untuk membuat atau mengedit teks secara interaktif.</span>
           </div>
           <div className="tip-item">
             <Sparkles size={16} className="text-gradient-cyan" />
-            <span>Ketik `cd scripts` lalu `cat hello.sh` untuk melihat skrip shell.</span>
+            <span>Ketik `cat lks_info.txt` untuk membaca panduan LKS IT Network & Cyber Security.</span>
           </div>
         </div>
       </div>
@@ -417,7 +649,7 @@ export default function TerminalMock() {
 
         /* Terminal Container */
         .terminal-container {
-          background: #040508 !important;
+          background: #020204 !important;
           border-color: rgba(255, 255, 255, 0.05) !important;
           border-radius: 16px;
           overflow: hidden;
@@ -505,7 +737,7 @@ export default function TerminalMock() {
 
         .terminal-body-scroll {
           padding: 1.5rem;
-          height: 440px;
+          height: 460px;
           overflow-y: auto;
           font-family: 'JetBrains Mono', monospace;
           font-size: 0.9rem;
@@ -513,6 +745,7 @@ export default function TerminalMock() {
           flex-direction: column;
           gap: 0.5rem;
           background: #020204;
+          position: relative;
         }
 
         .terminal-spacer {
@@ -551,6 +784,119 @@ export default function TerminalMock() {
           font-weight: bold;
         }
 
+        /* GNU Nano Editor Styles */
+        .nano-editor-wrapper {
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
+          display: flex;
+          flex-direction: column;
+          background: #020204;
+          color: #f3f4f6;
+          z-index: 10;
+        }
+
+        .nano-header {
+          background: #f3f4f6;
+          color: #020204;
+          padding: 0.25rem 1rem;
+          display: flex;
+          justify-content: space-between;
+          font-weight: bold;
+          font-size: 0.8rem;
+          flex-shrink: 0;
+        }
+
+        .nano-header-filename {
+          text-overflow: ellipsis;
+          overflow: hidden;
+          white-space: nowrap;
+          max-width: 50%;
+        }
+
+        .nano-body-content {
+          flex-grow: 1;
+          position: relative;
+          background: #020204;
+          padding: 0.5rem;
+          overflow: hidden;
+        }
+
+        .nano-textarea {
+          width: 100%;
+          height: 100%;
+          background: transparent;
+          border: none;
+          outline: none;
+          color: #f3f4f6;
+          font-family: 'JetBrains Mono', monospace;
+          font-size: 0.9rem;
+          resize: none;
+          line-height: 1.5;
+        }
+
+        .nano-textarea-disabled {
+          width: 100%;
+          height: 100%;
+          color: #9ca3af;
+          white-space: pre-wrap;
+        }
+
+        .nano-prompts-bar {
+          background: #0c0d14;
+          padding: 0.35rem 1rem;
+          border-top: 1px solid rgba(255, 255, 255, 0.05);
+          font-size: 0.85rem;
+          flex-shrink: 0;
+        }
+
+        .nano-prompt-line {
+          color: #fbbf24;
+          display: flex;
+          gap: 0.5rem;
+          align-items: center;
+        }
+
+        .nano-prompt-input {
+          background: transparent;
+          border: none;
+          outline: none;
+          color: #f3f4f6;
+          font-family: 'JetBrains Mono', monospace;
+          font-size: 0.85rem;
+          flex-grow: 1;
+          caret-color: var(--primary);
+        }
+
+        .nano-footer {
+          background: #0c0d14;
+          border-top: 1px solid rgba(255, 255, 255, 0.05);
+          padding: 0.5rem 1rem;
+          display: flex;
+          flex-direction: column;
+          gap: 0.25rem;
+          flex-shrink: 0;
+        }
+
+        .nano-footer-row {
+          display: flex;
+          justify-content: space-between;
+        }
+
+        .nano-key {
+          font-weight: bold;
+          color: #00f2fe;
+          font-size: 0.75rem;
+          width: 16%;
+        }
+
+        .nano-key span {
+          color: #a9b1d6;
+          font-weight: normal;
+        }
+
         /* Kali Terminal Input prompt styling */
         .terminal-input-prompt {
           display: flex;
@@ -573,11 +919,6 @@ export default function TerminalMock() {
         .prompt-bottom {
           color: #27c93f;
           margin-right: 0.5rem;
-        }
-
-        .terminal-input-prompt {
-          display: flex;
-          position: relative;
         }
 
         .terminal-real-input {
