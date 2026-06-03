@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
-import { Plus, Edit2, Trash2, BookOpen, AlertCircle, FileText, ChevronRight, Eye, ShieldAlert } from 'lucide-react';
+import { Plus, Edit2, Trash2, BookOpen, AlertCircle, FileText, ChevronRight, Eye, ShieldAlert, Code, Bold, Italic, AlertOctagon, Info, Image, List } from 'lucide-react';
 
 const INITIAL_MOCK_ADMIN_MODULES = [
   {
@@ -55,7 +55,7 @@ export default function AdminDashboard() {
       if (!user && !isMockLoggedIn) {
         navigate('/login');
       } else if (user && !isAdmin) {
-        navigate('/'); // Non-admins are redirected back
+        navigate('/');
       }
     }
   }, [user, isAdmin, loading, isMockLoggedIn, navigate]);
@@ -70,7 +70,6 @@ export default function AdminDashboard() {
       setError(null);
 
       if (isMockLoggedIn || !isSupabaseConfigured) {
-        // Load from LocalStorage or Fallback
         const localData = localStorage.getItem('mock_modules_admin');
         if (localData) {
           setModules(JSON.parse(localData));
@@ -80,7 +79,6 @@ export default function AdminDashboard() {
         }
         setFetching(false);
       } else {
-        // Fetch from Supabase
         try {
           const { data, error } = await supabase
             .from('modules')
@@ -176,7 +174,6 @@ export default function AdminDashboard() {
     };
 
     if (isMockLoggedIn || !isSupabaseConfigured) {
-      // Simulate save
       let updated;
       if (isEditing) {
         updated = modules.map((m) =>
@@ -195,7 +192,6 @@ export default function AdminDashboard() {
       localStorage.setItem('mock_modules_admin', JSON.stringify(updated));
       handleResetForm();
     } else {
-      // Save to Supabase
       try {
         if (isEditing) {
           const { error } = await supabase
@@ -222,7 +218,6 @@ export default function AdminDashboard() {
           if (data && data[0]) {
             setModules([data[0], ...modules]);
           } else {
-            // Re-fetch to be safe
             const { data: refetched } = await supabase
               .from('modules')
               .select('*')
@@ -241,6 +236,75 @@ export default function AdminDashboard() {
   const handleSimulatedLogout = () => {
     sessionStorage.removeItem('mock_admin_logged_in');
     window.location.href = '/';
+  };
+
+  // Cursor Insert Helper
+  const insertMarkdown = (before, after = '') => {
+    const textarea = document.getElementById('content');
+    if (!textarea) return;
+
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const text = textarea.value;
+    const selected = text.substring(start, end);
+    const replacement = before + selected + after;
+    
+    setContent(text.substring(0, start) + replacement + text.substring(end));
+    
+    setTimeout(() => {
+      textarea.focus();
+      textarea.setSelectionRange(start + before.length, start + before.length + selected.length);
+    }, 50);
+  };
+
+  // Image Upload Helper
+  const handleImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setError(null);
+    setSuccessMsg('Mengunggah gambar...');
+
+    try {
+      if (isMockLoggedIn || !isSupabaseConfigured) {
+        // Base64 simulation
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          insertMarkdown(`![${file.name}](${reader.result})`);
+          setSuccessMsg('Gambar berhasil disimulasikan (Base64)!');
+        };
+        reader.readAsDataURL(file);
+      } else {
+        // Supabase Storage upload
+        const fileExt = file.name.split('.').pop();
+        const fileName = `${Math.random().toString(36).substring(2, 15)}.${fileExt}`;
+        const filePath = `uploads/${fileName}`;
+
+        const { data, error } = await supabase.storage
+          .from('module-images')
+          .upload(filePath, file);
+
+        if (error) {
+          throw new Error('Gagal upload ke Supabase Storage. Menggunakan fallback Base64...');
+        }
+
+        const { data: { publicUrl } } = supabase.storage
+          .from('module-images')
+          .getPublicUrl(filePath);
+
+        insertMarkdown(`![${file.name}](${publicUrl})`);
+        setSuccessMsg('Gambar berhasil diunggah ke Supabase Storage!');
+      }
+    } catch (err) {
+      console.warn(err);
+      setError(err.message || 'Gagal upload. Menggunakan simulasi lokal Base64...');
+      
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        insertMarkdown(`![${file.name}](${reader.result})`);
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   if (loading) {
@@ -341,6 +405,7 @@ export default function AdminDashboard() {
               />
             </div>
 
+            {/* Markdown Editor section with Formatting Toolbar */}
             <div className="form-group">
               <div className="textarea-header">
                 <label htmlFor="content">Materi Modul (Markdown)</label>
@@ -352,6 +417,42 @@ export default function AdminDashboard() {
                   <Eye size={14} />
                   <span>{showPreview ? 'Sembunyikan Preview' : 'Tampilkan Preview'}</span>
                 </button>
+              </div>
+
+              {/* Formatting Toolbar */}
+              <div className="editor-toolbar glass">
+                <button type="button" className="toolbar-btn" onClick={() => insertMarkdown('```bash\n', '\n```')} title="Blok Kode Bash">
+                  <Code size={14} />
+                  <span>Bash</span>
+                </button>
+                <button type="button" className="toolbar-btn" onClick={() => insertMarkdown('**', '**')} title="Tebal">
+                  <Bold size={14} />
+                  <span>Tebal</span>
+                </button>
+                <button type="button" className="toolbar-btn" onClick={() => insertMarkdown('*', '*')} title="Miring">
+                  <Italic size={14} />
+                  <span>Miring</span>
+                </button>
+                <button type="button" className="toolbar-btn" onClick={() => insertMarkdown('`', '`')} title="Highlight">
+                  <span>Highlight</span>
+                </button>
+                <button type="button" className="toolbar-btn" onClick={() => insertMarkdown('- ', '')} title="List Peluru">
+                  <List size={14} />
+                  <span>List</span>
+                </button>
+                <button type="button" className="toolbar-btn" onClick={() => insertMarkdown('> [!NOTE]\n> ', '')} title="Catatan Info">
+                  <Info size={14} />
+                  <span>Catatan</span>
+                </button>
+                <button type="button" className="toolbar-btn" onClick={() => insertMarkdown('> [!IMPORTANT]\n> ', '')} title="Peringatan Penting">
+                  <AlertOctagon size={14} />
+                  <span>Penting</span>
+                </button>
+                <label className="toolbar-btn btn-upload-label" title="Unggah Foto">
+                  <Image size={14} />
+                  <span>Unggah Gambar</span>
+                  <input type="file" accept="image/*" onChange={handleImageUpload} style={{ display: 'none' }} />
+                </label>
               </div>
 
               <div className={`editor-wrapper ${showPreview ? 'split' : ''}`}>
@@ -569,6 +670,45 @@ export default function AdminDashboard() {
         .btn-preview:hover, .btn-preview.active {
           color: var(--primary);
           background: rgba(0, 242, 254, 0.08);
+        }
+
+        /* Editor Toolbar */
+        .editor-toolbar {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 0.5rem;
+          padding: 0.6rem 1rem;
+          border-radius: 8px;
+          background: rgba(255, 255, 255, 0.02) !important;
+          border-color: rgba(255, 255, 255, 0.05);
+          margin-bottom: 0.5rem;
+        }
+
+        .toolbar-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.4rem;
+          padding: 0.35rem 0.75rem;
+          border-radius: 6px;
+          border: 1px solid var(--border-color);
+          background: rgba(255, 255, 255, 0.03);
+          color: var(--text-muted);
+          font-size: 0.8rem;
+          font-weight: 500;
+          cursor: pointer;
+          transition: var(--transition);
+          font-family: inherit;
+        }
+
+        .toolbar-btn:hover {
+          color: var(--primary);
+          border-color: rgba(0, 242, 254, 0.3);
+          background: rgba(0, 242, 254, 0.08);
+          transform: translateY(-1px);
+        }
+
+        .btn-upload-label {
+          position: relative;
         }
 
         /* Editor Live Preview Split */

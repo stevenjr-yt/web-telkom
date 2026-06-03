@@ -1,63 +1,56 @@
 import { useState, useEffect } from 'react';
-import { CheckSquare, Square, RefreshCw, CheckCircle, HelpCircle, HardDrive, Info } from 'lucide-react';
+import { CheckSquare, Square, RefreshCw, CheckCircle, Award, Terminal } from 'lucide-react';
 
 const CHECKLIST_ITEMS = [
   {
-    id: 'bios-virt',
-    category: '1. Prasyarat BIOS',
-    title: 'Aktifkan Virtualisasi CPU di BIOS',
-    description: 'Nyalakan PC Anda, masuk ke BIOS (tekan F2/F12/Del), cari pengaturan Intel VT-x atau AMD-V, lalu ubah ke Enabled.'
-  },
-  {
-    id: 'win-version',
-    category: '1. Prasyarat BIOS',
-    title: 'Cek Versi Windows',
-    description: 'Tekan Win + R, ketik "winver" dan tekan Enter. Pastikan OS Anda Windows 10 (Build 19041+) atau Windows 11.'
-  },
-  {
-    id: 'enable-wsl-cmd',
-    category: '2. Aktivasi Fitur',
-    title: 'Jalankan Perintah Instalasi WSL',
-    description: 'Buka PowerShell sebagai Administrator, ketik perintah `wsl --install` lalu tekan Enter.'
+    id: 'install-kali',
+    category: '1. Instalasi Kali Linux',
+    title: 'Jalankan Perintah Instalasi Kali',
+    description: 'Buka PowerShell sebagai Administrator (klik kanan -> Run as Administrator), lalu ketikkan perintah: `wsl --install -d kali-linux` dan tekan Enter.'
   },
   {
     id: 'reboot-pc',
-    category: '2. Aktivasi Fitur',
-    title: 'Restart / Reboot PC',
-    description: 'Nyalakan ulang komputer Anda untuk menyelesaikan pemasangan driver virtual machine platform dan subsystem linux.'
+    category: '1. Instalasi Kali Linux',
+    title: 'Restart Komputer Anda',
+    description: 'Nyalakan ulang (reboot) laptop atau PC Anda untuk menyelesaikan pengaktifan modul Virtual Machine Platform Windows.'
   },
   {
-    id: 'open-ubuntu',
-    category: '3. Konfigurasi Awal',
-    title: 'Buka Distro Ubuntu',
-    description: 'Setelah restart, cari "Ubuntu" di menu Start Windows dan buka aplikasinya untuk inisialisasi awal.'
+    id: 'open-kali',
+    category: '2. Setup Awal Kali Linux',
+    title: 'Buka Aplikasi Kali Linux',
+    description: 'Setelah komputer menyala kembali, buka menu Start Windows, cari "Kali Linux", lalu klik untuk membuka terminal Kali Linux.'
   },
   {
-    id: 'setup-user',
-    category: '3. Konfigurasi Awal',
+    id: 'unix-user',
+    category: '2. Setup Awal Kali Linux',
     title: 'Buat Username dan Password UNIX',
-    description: 'Ketik username baru Anda (huruf kecil semua) dan password. Ingat! Sandi tidak akan muncul di layar saat diketik.'
+    description: 'Tunggu proses inisialisasi selesai. Saat diminta "Enter new UNIX username", masukkan username Anda (huruf kecil semua, contoh: `kaliadmin`). Kemudian ketikkan password Anda (catatan: karakter password tidak akan terlihat saat diketik, tekan Enter setelah selesai).'
   },
   {
-    id: 'apt-update',
-    category: '4. Pemeliharaan & Update',
-    title: 'Update & Upgrade Repositori',
-    description: 'Di terminal Ubuntu Anda, ketik `sudo apt update && sudo apt upgrade -y` untuk memperbarui semua paket ke versi terbaru.'
+    id: 'kali-update',
+    category: '3. Update Sistem & Paket',
+    title: 'Lakukan Update dan Upgrade',
+    description: 'Jalankan perintah pembaruan repositori dan paket dengan mengetik: `sudo apt update && sudo apt upgrade -y` lalu masukkan password UNIX yang baru Anda buat.'
   },
   {
-    id: 'install-win-terminal',
-    category: '4. Pemeliharaan & Update',
-    title: 'Install Windows Terminal (Sangat Direkomendasikan)',
-    description: 'Buka Microsoft Store, cari dan instal "Windows Terminal" untuk tab terminal yang rapi dan performa rendering lebih cepat.'
+    id: 'kali-desktop',
+    category: '4. Setup GUI Desktop (Opsional)',
+    title: 'Instal Win-KeX (Kali Desktop GUI)',
+    description: 'Untuk mendapatkan tampilan desktop GUI Kali Linux di Windows, ketik perintah: `sudo apt install kali-win-kex -y`. Proses ini memerlukan beberapa menit.'
+  },
+  {
+    id: 'run-kex',
+    category: '4. Setup GUI Desktop (Opsional)',
+    title: 'Jalankan Desktop GUI',
+    description: 'Setelah Win-KeX terinstal, jalankan perintah `kex --esm --sound` di terminal untuk membuka desktop GUI Kali Linux dengan suara!'
   }
 ];
 
 export default function WSLChecklist() {
   const [checkedItems, setCheckedItems] = useState({});
 
-  // Load from localStorage on mount
   useEffect(() => {
-    const saved = localStorage.getItem('wsl_checklist_progress');
+    const saved = localStorage.getItem('wsl_kali_progress');
     if (saved) {
       try {
         setCheckedItems(JSON.parse(saved));
@@ -73,13 +66,13 @@ export default function WSLChecklist() {
       [id]: !checkedItems[id]
     };
     setCheckedItems(updated);
-    localStorage.setItem('wsl_checklist_progress', JSON.stringify(updated));
+    localStorage.setItem('wsl_kali_progress', JSON.stringify(updated));
   };
 
   const resetChecklist = () => {
     if (window.confirm('Apakah Anda yakin ingin mengulang semua checklist dari awal?')) {
       setCheckedItems({});
-      localStorage.removeItem('wsl_checklist_progress');
+      localStorage.removeItem('wsl_kali_progress');
     }
   };
 
@@ -99,8 +92,8 @@ export default function WSLChecklist() {
   return (
     <div className="checklist-page container">
       <header className="page-header">
-        <h1 className="text-gradient-cyan">WSL 2 Installation Checklist</h1>
-        <p>Gunakan checklist interaktif ini untuk memantau proses instalasi WSL Anda. Progress disimpan otomatis.</p>
+        <h1 className="text-gradient-cyan">Kali Linux WSL Installation Checklist</h1>
+        <p>Panduan terstruktur mengaktifkan Kali Linux di dalam Windows Subsystem for Linux (WSL) untuk persiapan LKS.</p>
       </header>
 
       {/* Progress Card */}
@@ -119,9 +112,9 @@ export default function WSLChecklist() {
           <div className="progress-bar-fill" style={{ width: `${progressPercentage}%` }}></div>
         </div>
         {progressPercentage === 100 && (
-          <div className="completion-badge">
+          <div className="completion-badge animate-pulse">
             <CheckCircle size={18} />
-            <span>Selamat! WSL 2 Ubuntu Anda sudah siap 100% untuk LKS.</span>
+            <span>Keren! Lingkungan Kali Linux WSL Anda sudah siap tempur untuk LKS Lampung! 🐉</span>
           </div>
         )}
       </div>

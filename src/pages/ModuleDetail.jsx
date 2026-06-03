@@ -219,6 +219,26 @@ function MarkdownRenderer({ content }) {
       continue;
     }
 
+    // Handle Block Images
+    if (line.startsWith('![') && line.endsWith(')')) {
+      const altStart = 2;
+      const altEnd = line.indexOf(']');
+      const urlStart = line.indexOf('(') + 1;
+      const urlEnd = line.length - 1;
+
+      if (altEnd !== -1 && urlStart !== 0) {
+        const alt = line.substring(altStart, altEnd);
+        const url = line.substring(urlStart, urlEnd);
+        renderedElements.push(
+          <div key={keyCounter++} className="markdown-image-wrapper">
+            <img src={url} alt={alt} className="markdown-img" />
+            {alt && <span className="markdown-img-caption">{alt}</span>}
+          </div>
+        );
+        continue;
+      }
+    }
+
     // Handle Headings
     if (line.startsWith('# ')) {
       renderedElements.push(<h1 key={keyCounter++} className="md-h1">{parseInlineMarkdown(line.slice(2))}</h1>);
@@ -612,6 +632,29 @@ export default function ModuleDetail() {
 
         .alert-warning .alert-icon {
           color: #f59e0b;
+        }
+
+        .markdown-image-wrapper {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 0.5rem;
+          margin: 2rem 0;
+          width: 100%;
+        }
+
+        .markdown-img {
+          max-width: 100%;
+          height: auto;
+          border-radius: 8px;
+          border: 1px solid var(--border-color);
+          box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+        }
+
+        .markdown-img-caption {
+          font-size: 0.8rem;
+          color: var(--text-muted);
+          font-style: italic;
         }
 
         .error-card {

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Terminal, Shield, ArrowRight, CornerDownLeft, Sparkles } from 'lucide-react';
+import { Terminal, Shield, ArrowRight, CornerDownLeft, Sparkles, Maximize2, Minimize2 } from 'lucide-react';
 
 const INITIAL_FS = {
   '/': {
@@ -8,23 +8,23 @@ const INITIAL_FS = {
   },
   '/home': {
     type: 'dir',
-    children: ['student']
+    children: ['kali']
   },
-  '/home/student': {
+  '/home/kali': {
     type: 'dir',
     children: ['lks_info.txt', 'scripts']
   },
-  '/home/student/lks_info.txt': {
+  '/home/kali/lks_info.txt': {
     type: 'file',
-    content: 'PANDUAN LKS PROVINSI LAMPUNG\n==========================\n1. IT Network Systems Administration\n2. Cyber Security\n\nUntuk memulai LKS, pastikan Anda memahami perintah dasar Linux\nseperti manajemen layanan (systemctl), apache/nginx server, bind9 DNS, \ndan debian/ubuntu package manager (apt).'
+    content: 'PANDUAN LKS PROVINSI LAMPUNG - KALI LINUX\n======================================\n1. IT Network Systems Administration\n2. Cyber Security\n\nDi Kali Linux, Anda memiliki berbagai pre-installed tools untuk\npenetration testing dan security auditing.\n\nUntuk memulai LKS, pastikan Anda memahami perintah dasar Linux\ndan cara mengelola paket dengan APT (`apt update`, `apt install`).'
   },
-  '/home/student/scripts': {
+  '/home/kali/scripts': {
     type: 'dir',
     children: ['hello.sh']
   },
-  '/home/student/scripts/hello.sh': {
+  '/home/kali/scripts/hello.sh': {
     type: 'file',
-    content: '#!/bin/bash\necho "Darmajaya Cyber Security Club x SMK Telkom Lampung!"'
+    content: '#!/bin/bash\necho "DCSC x SMK Telkom Lampung - Kali Linux ready!"'
   },
   '/etc': {
     type: 'dir',
@@ -32,7 +32,7 @@ const INITIAL_FS = {
   },
   '/etc/hostname': {
     type: 'file',
-    content: 'lks-node-lampung'
+    content: 'kali'
   },
   '/etc/resolv.conf': {
     type: 'file',
@@ -52,26 +52,29 @@ const INITIAL_FS = {
   },
   '/var/www/html/index.html': {
     type: 'file',
-    content: '<html>\n<body>\n<h1>Selamat Datang di Web Server SMK Telkom</h1>\n</body>\n</html>'
+    content: '<html>\n<body>\n<h1>Selamat Datang di Web Server SMK Telkom - Kali WSL</h1>\n</body>\n</html>'
   }
 };
 
 export default function TerminalMock() {
   const [fs, setFs] = useState(INITIAL_FS);
-  const [currentPath, setCurrentPath] = useState('/home/student');
+  const [currentPath, setCurrentPath] = useState('/home/kali');
   const [input, setInput] = useState('');
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [history, setHistory] = useState([
-    { text: 'Selamat datang di Simulator Terminal Linux LKS Lampung!', type: 'welcome' },
+    { text: 'Selamat datang di Simulator Terminal Kali Linux (DCSC x SMK Telkom)!', type: 'welcome' },
     { text: 'Ketik "help" untuk melihat daftar perintah yang tersedia.', type: 'welcome' },
     { text: '', type: 'spacer' }
   ]);
   
-  const terminalEndRef = useRef(null);
+  const terminalBodyRef = useRef(null);
   const inputRef = useRef(null);
 
-  // Auto-scroll to bottom of terminal
+  // Scroll to bottom of terminal body container ONLY (no page scrolling)
   useEffect(() => {
-    terminalEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (terminalBodyRef.current) {
+      terminalBodyRef.current.scrollTop = terminalBodyRef.current.scrollHeight;
+    }
   }, [history]);
 
   const focusInput = () => {
@@ -80,7 +83,7 @@ export default function TerminalMock() {
 
   useEffect(() => {
     focusInput();
-  }, []);
+  }, [isFullscreen]);
 
   const getAbsolutePath = (path) => {
     if (path.startsWith('/')) {
@@ -106,7 +109,7 @@ export default function TerminalMock() {
     const trimmedInput = input.trim();
     if (!trimmedInput) return;
 
-    const newHistory = [...history, { text: `student@lks-wsl:${currentPath}$ ${trimmedInput}`, type: 'input' }];
+    const newHistory = [...history, { text: `┌──(kali㉿kali)-[${currentPath}]\n└─$ ${trimmedInput}`, type: 'input' }];
     const tokens = trimmedInput.split(/\s+/);
     const cmd = tokens[0].toLowerCase();
     const args = tokens.slice(1);
@@ -121,7 +124,7 @@ export default function TerminalMock() {
         return;
       
       case 'help':
-        output = `Simulator CLI Linux - Perintah Tersedia:
+        output = `Simulator CLI Kali Linux - Perintah Tersedia:
   help           Menampilkan bantuan ini
   clear          Membersihkan layar terminal
   pwd            Print Working Directory (melihat folder aktif)
@@ -140,23 +143,26 @@ export default function TerminalMock() {
         break;
 
       case 'whoami':
-        output = 'student-telkom';
+        output = 'kali';
         break;
 
       case 'neofetch':
-        output = `               .,-:;//;:=,             student@lks-wsl
-           . :H@@@MM@M#H/.,+%;,        ---------------
-        ,/X+ +M@@M@MM@@@MS:+-..%,      OS: Ubuntu 24.04 LTS on Windows 11
-      ,+@M@M#.:M@@@@@@@@@@@H#@:+..,    Kernel: 5.15.153.1-microsoft-standard-WSL2
-     ,X@@@@@@DXG#C?OOH@@@@@@@@M@H:+    Uptime: 2 hours, 15 mins
-    ;K@@@@@HM@@@@@@@@@@@@@@@@@@@@@M.   Shell: bash 5.2.21
-    X@@@H?H@@@@@@@@@@@@@@@@@@@@@@@@X   Terminal: Web-CLI Darmajaya-Telkom
-   :M@@M#.:M@@@@@@  Darmajaya  @@@@@   CPU: Intel Core i7-12700H (16) @ 2.691GHz
-   .M@@@@H.G@@@@@    Cyber     @@@@@   Memory: 8192MiB / 16384MiB (50%)
-    .HM@@M$;M@@@@    Security  @@@D    
-      .~OA#$;OH@@@@@@@@@@@@@@@@@#S.    Collab: Darmajaya Cyber Security Club
-         .+M%%-::+#M@@@@@@@@#X+-       Partner: SMK Telkom Lampung
-            .:::=:-..~#@H+:.           
+        output = `               .\`             kali@kali
+              .o\`            ---------
+             .o\`             OS: Kali GNU/Linux Rolling x86_64
+            .o\`              Host: WSL 2 (microsoft-standard-WSL2)
+           .o\`               Kernel: 5.15.153.1-microsoft
+          .o\`                Uptime: 4 hours, 32 mins
+     ..\`  .o\`   ..\`          Shell: zsh 5.9
+    .o\`  .o\`   .o\`           Resolution: 1920x1080
+    .o\`  .o\`   .o\`           Terminal: Web-Kali-CLI DCSC
+    .o\`  .o\`   .o\`           CPU: AMD Ryzen 5 5600H (12) @ 3.300GHz
+     ..\`  .o\`   ..\`          Memory: 4096MiB / 8192MiB (50%)
+          .o\`                
+           .o\`               Collab: DCSC x SMK Telkom Lampung
+            .o\`              Target: IT Network & Cyber Security LKS
+             .o\`             
+              .o\`            
 `;
         outputType = 'neofetch';
         break;
@@ -183,13 +189,13 @@ export default function TerminalMock() {
 
       case 'cd': {
         const targetRelative = args[0] || '~';
-        let targetAbs = targetRelative === '~' ? '/home/student' : getAbsolutePath(targetRelative);
+        let targetAbs = targetRelative === '~' ? '/home/kali' : getAbsolutePath(targetRelative);
         const node = fs[targetAbs];
 
         if (!node) {
-          output = `-bash: cd: ${targetRelative}: No such file or directory`;
+          output = `cd: no such file or directory: ${targetRelative}`;
         } else if (node.type === 'file') {
-          output = `-bash: cd: ${targetRelative}: Not a directory`;
+          output = `cd: not a directory: ${targetRelative}`;
         } else {
           setCurrentPath(targetAbs);
           setInput('');
@@ -225,7 +231,7 @@ export default function TerminalMock() {
         }
         const newDirName = args[0];
         if (newDirName.includes('/')) {
-          output = 'mkdir: creating nested folders is not supported in this mock terminal';
+          output = 'mkdir: nested folders not supported in mock';
           break;
         }
         const currentAbs = currentPath;
@@ -256,14 +262,13 @@ export default function TerminalMock() {
         }
         const newFileName = args[0];
         if (newFileName.includes('/')) {
-          output = 'touch: nested file creation is not supported';
+          output = 'touch: nested files not supported';
           break;
         }
         const currentAbs = currentPath;
         const newFileAbs = currentAbs === '/' ? `/${newFileName}` : `${currentAbs}/${newFileName}`;
 
         if (fs[newFileAbs]) {
-          // If exists, do nothing (updates timestamp in real linux)
           output = '';
         } else {
           const updatedFs = { ...fs };
@@ -273,7 +278,7 @@ export default function TerminalMock() {
           };
           updatedFs[newFileAbs] = {
             type: 'file',
-            content: `# File ${newFileName} dibuat oleh siswa SMK Telkom`
+            content: `# File ${newFileName} created on Kali WSL`
           };
           setFs(updatedFs);
           output = '';
@@ -282,7 +287,7 @@ export default function TerminalMock() {
       }
 
       default:
-        output = `-bash: ${cmd}: command not found. Ketik "help" untuk melihat perintah yang tersedia.`;
+        output = `zsh: command not found: ${cmd}. Ketik "help" untuk melihat bantuan.`;
     }
 
     if (output) {
@@ -295,25 +300,36 @@ export default function TerminalMock() {
   return (
     <div className="terminal-page container">
       <header className="page-header">
-        <h1 className="text-gradient-cyan">Simulator Terminal Linux</h1>
-        <p>Praktikkan perintah CLI dasar di bawah ini sebelum Anda mengaturnya di WSL Ubuntu PC Anda.</p>
+        <h1 className="text-gradient-cyan">Simulator Terminal Kali Linux</h1>
+        <p>Praktikkan perintah CLI dasar di bawah ini sebelum Anda mengaturnya di WSL Kali PC Anda.</p>
       </header>
 
-      <div className="terminal-container glass pulse-glow" onClick={focusInput}>
+      <div className={`terminal-container glass pulse-glow ${isFullscreen ? 'fullscreen' : ''}`} onClick={focusInput}>
         <div className="terminal-header">
           <div className="dots-group">
             <span className="dot dot-red"></span>
             <span className="dot dot-yellow"></span>
             <span className="dot dot-green"></span>
           </div>
-          <span className="terminal-header-title">Ubuntu Linux Simulator (Darmajaya × Telkom)</span>
-          <div className="terminal-brand-badge">
-            <Shield size={12} />
-            <span>Secured CLI</span>
+          <span className="terminal-header-title">Kali GNU/Linux Rolling Simulator (DCSC x SMK Telkom)</span>
+          
+          <div className="header-right">
+            <button 
+              type="button" 
+              className="btn-terminal-fullscreen" 
+              onClick={(e) => { e.stopPropagation(); setIsFullscreen(!isFullscreen); }}
+            >
+              {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              <span>{isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
+            </button>
+            <div className="terminal-brand-badge">
+              <Shield size={12} />
+              <span>Secured CLI</span>
+            </div>
           </div>
         </div>
 
-        <div className="terminal-body-scroll">
+        <div className="terminal-body-scroll" ref={terminalBodyRef}>
           {history.map((line, idx) => {
             if (line.type === 'spacer') {
               return <div key={idx} className="terminal-spacer" />;
@@ -336,8 +352,12 @@ export default function TerminalMock() {
               </pre>
             );
           })}
+          
           <div className="terminal-input-prompt">
-            <span className="terminal-prompt">student@lks-wsl:{currentPath}$</span>
+            <div className="prompt-block">
+              <span className="prompt-top">┌──(kali㉿kali)-[{currentPath}]</span>
+              <span className="prompt-bottom">└─$</span>
+            </div>
             <input
               ref={inputRef}
               type="text"
@@ -352,24 +372,23 @@ export default function TerminalMock() {
             />
             <span className="input-cursor-mock"></span>
           </div>
-          <div ref={terminalEndRef} />
         </div>
       </div>
 
       <div className="terminal-guide glass">
-        <h3>💡 Tips Belajar CLI:</h3>
+        <h3>💡 Tips Belajar CLI Kali:</h3>
         <div className="tips-list">
           <div className="tip-item">
             <Sparkles size={16} className="text-gradient-cyan" />
-            <span>Ketik `neofetch` untuk melihat visualisasi logo Darmajaya × SMK Telkom.</span>
+            <span>Ketik `neofetch` untuk melihat detail logo Kali Linux.</span>
           </div>
           <div className="tip-item">
             <Sparkles size={16} className="text-gradient-cyan" />
-            <span>Ketik `cd scripts` lalu `cat hello.sh` untuk melihat isi skrip sh.</span>
+            <span>Ketik `cat lks_info.txt` untuk membaca panduan LKS IT Network & Cyber Security.</span>
           </div>
           <div className="tip-item">
             <Sparkles size={16} className="text-gradient-cyan" />
-            <span>Gunakan `mkdir folder_baru` lalu `ls` untuk melihat folder baru Anda di simulator.</span>
+            <span>Ketik `cd scripts` lalu `cat hello.sh` untuk melihat skrip shell.</span>
           </div>
         </div>
       </div>
@@ -379,6 +398,7 @@ export default function TerminalMock() {
           padding-top: 3rem;
           max-width: 1000px;
           min-height: 80vh;
+          transition: var(--transition);
         }
 
         .page-header {
@@ -404,6 +424,23 @@ export default function TerminalMock() {
           box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
           margin-bottom: 2rem;
           cursor: text;
+          transition: all 0.3s ease;
+        }
+
+        /* Fullscreen Mode styling */
+        .terminal-container.fullscreen {
+          position: fixed;
+          top: 0;
+          left: 0;
+          width: 100vw;
+          height: 100vh;
+          z-index: 9999;
+          border-radius: 0;
+          margin: 0;
+        }
+
+        .terminal-container.fullscreen .terminal-body-scroll {
+          height: calc(100vh - 50px);
         }
 
         .terminal-header {
@@ -426,6 +463,33 @@ export default function TerminalMock() {
           font-weight: 500;
         }
 
+        .header-right {
+          display: flex;
+          align-items: center;
+          gap: 1rem;
+        }
+
+        .btn-terminal-fullscreen {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.4rem;
+          background: rgba(255, 255, 255, 0.05);
+          border: 1px solid var(--border-color);
+          color: var(--text-main);
+          padding: 0.25rem 0.6rem;
+          border-radius: 6px;
+          font-size: 0.75rem;
+          cursor: pointer;
+          font-family: inherit;
+          transition: var(--transition);
+        }
+
+        .btn-terminal-fullscreen:hover {
+          background: rgba(0, 242, 254, 0.1);
+          border-color: var(--primary);
+          color: var(--primary);
+        }
+
         .terminal-brand-badge {
           display: flex;
           align-items: center;
@@ -441,13 +505,14 @@ export default function TerminalMock() {
 
         .terminal-body-scroll {
           padding: 1.5rem;
-          height: 420px;
+          height: 440px;
           overflow-y: auto;
           font-family: 'JetBrains Mono', monospace;
           font-size: 0.9rem;
           display: flex;
           flex-direction: column;
-          gap: 0.35rem;
+          gap: 0.5rem;
+          background: #020204;
         }
 
         .terminal-spacer {
@@ -462,11 +527,12 @@ export default function TerminalMock() {
         .terminal-line {
           white-space: pre-wrap;
           word-break: break-all;
+          line-height: 1.5;
         }
 
         .input-line {
-          color: var(--text-main);
-          font-weight: 600;
+          color: #a9b1d6;
+          font-weight: 500;
         }
 
         .output-line {
@@ -475,7 +541,7 @@ export default function TerminalMock() {
 
         .neofetch-output {
           color: #a9b1d6;
-          line-height: 1.4;
+          line-height: 1.3;
           white-space: pre;
           overflow-x: auto;
         }
@@ -485,19 +551,33 @@ export default function TerminalMock() {
           font-weight: bold;
         }
 
-        /* Terminal Input styling */
+        /* Kali Terminal Input prompt styling */
         .terminal-input-prompt {
           display: flex;
-          align-items: center;
+          flex-direction: column;
           width: 100%;
-          position: relative;
+          gap: 0.2rem;
+          margin-top: 0.5rem;
         }
 
-        .terminal-prompt {
-          color: #38bdf8;
+        .prompt-block {
+          display: flex;
+          flex-direction: column;
           font-weight: bold;
+        }
+
+        .prompt-top {
+          color: #38bdf8;
+        }
+
+        .prompt-bottom {
+          color: #27c93f;
           margin-right: 0.5rem;
-          flex-shrink: 0;
+        }
+
+        .terminal-input-prompt {
+          display: flex;
+          position: relative;
         }
 
         .terminal-real-input {
@@ -507,7 +587,9 @@ export default function TerminalMock() {
           color: var(--text-main);
           font-family: 'JetBrains Mono', monospace;
           font-size: 0.9rem;
-          flex-grow: 1;
+          width: 100%;
+          padding-left: 2.2rem;
+          margin-top: -1.3rem;
           caret-color: var(--primary);
         }
 
